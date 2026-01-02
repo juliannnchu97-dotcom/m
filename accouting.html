@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>奶茶色調財務分配系統 v2</title>
+    <style>
+        :root {
+            --bg-color: #f8f5f0; 
+            --primary-tea: #d2b48c; 
+            --dark-tea: #a68b6d;
+            --text-color: #5d534a;
+            --card-bg: #ffffff;
+        }
+        body { font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; background-color: var(--bg-color); color: var(--text-color); display: flex; justify-content: center; padding: 20px; line-height: 1.6; }
+        .container { background: var(--card-bg); padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); width: 100%; max-width: 550px; }
+        h2 { text-align: center; font-weight: 500; color: var(--dark-tea); margin-top: 0; }
+        
+        .summary-box { background: #faf7f2; border: 1px solid #eee; padding: 15px; border-radius: 12px; margin-bottom: 20px; text-align: center; }
+        .total-amount { font-size: 28px; font-weight: bold; color: var(--dark-tea); }
+
+        .input-group { margin-bottom: 12px; }
+        label { font-size: 13px; font-weight: bold; display: block; margin-bottom: 4px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #e0dcd5; border-radius: 8px; background: #fff; color: var(--text-color); box-sizing: border-box; }
+        
+        .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; transition: 0.3s; }
+        .btn-add { background: var(--primary-tea); color: white; }
+        .btn-clear { background: #eee; color: #888; }
+        button:hover { opacity: 0.8; }
+
+        .allocation-table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 13px; }
+        .allocation-table th { text-align: left; border-bottom: 2px solid var(--bg-color); padding: 8px; color: var(--dark-tea); }
+        .allocation-table td { padding: 8px; border-bottom: 1px solid var(--bg-color); }
+        
+        .special-sum { margin-top: 20px; padding: 15px; background: #f2ede4; border-radius: 10px; border-left: 5px solid var(--primary-tea); }
+        
+        .history-section { margin-top: 30px; border-top: 1px dashed var(--primary-tea); padding-top: 20px; }
+        .history-item { font-size: 12px; background: #fdfaf5; padding: 10px; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid #e0dcd5; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>☕ 收入分配記帳</h2>
+    
+    <div class="summary-box">
+        <div style="font-size: 14px; color: #888;">累計實收總額</div>
+        <div class="total-amount">NT$ <span id="totalDisplay">0</span></div>
+    </div>
+
+    <div class="input-group">
+        <label>收入項目</label>
+        <input type="text" id="incomeName" placeholder="例如：1月薪資">
+    </div>
+
+    <div class="input-group">
+        <label>來源 (LinePay 自動扣 2.31%)</label>
+        <select id="incomeSource">
+            <option value="現金">💵 現金</option>
+            <option value="匯款">🏦 匯款</option>
+            <option value="LinePay">💳 LinePay</option>
+        </select>
+    </div>
+
+    <div class="input-group">
+        <label>金額</label>
+        <input type="number" id="incomeAmount" placeholder="請輸入金額">
+    </div>
+
+    <div class="btn-group">
+        <button class="btn-add" onclick="calculateAllocation()">計算並存檔</button>
+        <button class="btn-clear" onclick="clearData()">清空紀錄</button>
+    </div>
+
+    <div id="resultArea" style="display:none;">
+        <table class="allocation-table">
+            <thead>
+                <tr><th>帳戶</th><th>比例</th><th>分配金額</th></tr>
+            </thead>
+            <tbody id="allocationList"></tbody>
+        </table>
+
+        <div class="special-sum">
+            <strong>📋 固定支出合計 (房/債/修/股)：</strong>
+            <div style="font-size: 20px; margin-top: 5px;">NT$ <span id="fixedSumDisplay">0</span></div>
+        </div>
+    </div>
+
+    <div class="history-section">
+        <label>最近分配紀錄</label>
+        <div id="historyList"></div>
+    </div>
+</div>
+
+<script>
+    let appData = JSON.parse(localStorage.getItem('myAccountingData')) || { total: 0, history: [] };
+
+    window.onload = function() {
+        updateUI();
+    };
+
+    function calculateAllocation() {
+        const name = document.getElementById('incomeName').value || "未命名收入";
+        const source = document.getElementById('incomeSource').value;
+        let amount = parseFloat(document.getElementById('incomeAmount').value);
+
+        if (isNaN(amount)) return alert("請輸入金額");
+
+        let netAmount = source === 'LinePay' ? amount * (1 - 0.0231) : amount;
+        netAmount = Math.round(netAmount);
+
+        appData.total += netAmount;
+        
+        const configs = [
+            { label: "國泰生活", p: 0.30 }, { label: "中信保險", p: 0.10 },
+            { label: "街口房租", p: 0.15, isF: true }, { label: "台新還債", p: 0.15, isF: true },
+            { label: "緊急備用", p: 0.10 }, { label: "進貨進修", p: 0.05, isF: true },
+            { label: "股票交割", p: 0.05, isF: true }, { label: "郵局犒賞", p: 0.10 }
+        ];
+
+        let fixedSum = 0;
+        let currentAllocations = configs.map(item => {
+            const val = Math.round(netAmount * item.p);
+            if (item.isF) fixedSum += val;
+            return { label: item.label, amount: val, p: item.p * 100 };
+        });
+
+        // 加入紀錄
+        appData.history.unshift({
+            date: new Date().toLocaleString(),
+            name: name,
+            net: netAmount,
+            fixed: fixedSum,
+            details: currentAllocations
+        });
+
+        saveAndRefresh();
+        showCurrentTable(currentAllocations, fixedSum);
+    }
+
+    function showCurrentTable(data, fixed) {
+        document.getElementById('resultArea').style.display = 'block';
+        const listBody = document.getElementById('allocationList');
+        listBody.innerHTML = data.map(i => `<tr><td>${i.label}</td><td>${i.p}%</td><td>$${i.amount.toLocaleString()}</td></tr>`).join('');
+        document.getElementById('fixedSumDisplay').innerText = fixed.toLocaleString();
+    }
+
+    function saveAndRefresh() {
+        localStorage.setItem('myAccountingData', JSON.stringify(appData));
+        updateUI();
+        document.getElementById('incomeAmount').value = '';
+        document.getElementById('incomeName').value = '';
+    }
+
+    function updateUI() {
+        document.getElementById('totalDisplay').innerText = Math.round(appData.total).toLocaleString();
+        const histDiv = document.getElementById('historyList');
+        histDiv.innerHTML = appData.history.slice(0, 5).map(h => `
+            <div class="history-item">
+                <strong>${h.date} - ${h.name}</strong><br>
+                實收: $${h.net.toLocaleString()} | 固定支出合計: $${h.fixed.toLocaleString()}
+            </div>
+        `).join('');
+    }
+
+    function clearData() {
+        if(confirm("確定要清空所有紀錄與總額嗎？")) {
+            appData = { total: 0, history: [] };
+            saveAndRefresh();
+            document.getElementById('resultArea').style.display = 'none';
+        }
+    }
+</script>
+
+</body>
+</html>
